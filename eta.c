@@ -162,6 +162,16 @@ static unsigned long thread_eta(struct thread_data *td)
 	unsigned long eta_sec = 0;
 	unsigned long elapsed;
 	uint64_t timeout;
+	int runstate = td->runstate;
+
+	/*
+	 * run_threads() moves a job to TD_RUNNING before the job itself has
+	 * recorded its epoch, so elapsed is meaningless until then. Estimate
+	 * such a job as if it were still starting up.
+	 */
+	if (!td->epoch.tv_sec && !td->epoch.tv_nsec &&
+	    (runstate == TD_RUNNING || runstate == TD_VERIFYING))
+		runstate = TD_CREATED;
 
 	elapsed = (mtime_since_now(&td->epoch) + 999) / 1000;
 	timeout = td->o.timeout / 1000000UL;
@@ -220,7 +230,7 @@ static unsigned long thread_eta(struct thread_data *td)
 		}
 	}
 
-	if (td->runstate == TD_RUNNING || td->runstate == TD_VERIFYING) {
+	if (runstate == TD_RUNNING || runstate == TD_VERIFYING) {
 		double perc, perc_t;
 
 		bytes_done = ddir_rw_sum(td->io_bytes);
@@ -256,11 +266,11 @@ static unsigned long thread_eta(struct thread_data *td)
 		if (td->o.timeout &&
 		    eta_sec > (timeout + done_secs - elapsed))
 			eta_sec = timeout + done_secs - elapsed;
-	} else if (td->runstate == TD_NOT_CREATED || td->runstate == TD_CREATED
-			|| td->runstate == TD_INITIALIZED
-			|| td->runstate == TD_SETTING_UP
-			|| td->runstate == TD_RAMP
-			|| td->runstate == TD_PRE_READING) {
+	} else if (runstate == TD_NOT_CREATED || runstate == TD_CREATED
+			|| runstate == TD_INITIALIZED
+			|| runstate == TD_SETTING_UP
+			|| runstate == TD_RAMP
+			|| runstate == TD_PRE_READING) {
 		int64_t t_eta = 0, r_eta = 0;
 		unsigned long long rate_bytes;
 
@@ -278,7 +288,7 @@ static unsigned long thread_eta(struct thread_data *td)
 				t_eta += ramp_time;
 			t_eta /= 1000000ULL;
 
-			if ((td->runstate == TD_RAMP) && in_ramp_period(td)) {
+			if ((runstate == TD_RAMP) && in_ramp_period(td)) {
 				unsigned long ramp_left;
 
 				ramp_left = mtime_since_now(&td->epoch);
