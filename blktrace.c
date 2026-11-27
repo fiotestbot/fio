@@ -702,6 +702,8 @@ read_skip:
 		td_verror(td, errno, "read blktrace file");
 		return -1;
 	} else if (feof(bc->f)) {
+		if (ret)
+			log_err("fio: iolog short read\n");
 		if (++bc->iter < bc->nr_iter) {
 			if (fseek(bc->f, 0, SEEK_SET) < 0) {
 				td_verror(td, errno, "blktrace rewind");
@@ -709,7 +711,7 @@ read_skip:
 			}
 			goto read_skip;
 		}
-		return ret;
+		return 0;
 	} else if (ret < (int) sizeof(*t)) {
 		log_err("fio: iolog short read\n");
 		return -1;
